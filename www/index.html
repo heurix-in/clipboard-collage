@@ -5,7 +5,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Manrope:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
 <style>
-/* Layout: one-screen tool — header bar, 16:9 stage on the left, control rail on the right; stacks on phones */
+/* Layout: one-screen tool — header bar, 16:9 (or 1:1) stage on the left, control rail on the right; stacks on phones */
 :root{
   --bg:#ECEEF3; --panel:#FFFFFF; --ink:#141925; --muted:#5A6375; --line:#D6DAE3; --stage:#DFE3EA;
   --accent:#2B54E0; --accent-ink:#FFFFFF; --accent-soft:rgba(43,84,224,.12); --field:#F4F5F8;
@@ -77,6 +77,9 @@ aside{background:var(--panel);border-left:1px solid var(--line);overflow-y:auto;
 .lay{aspect-ratio:16/9;max-width:100%;padding:3px;border-radius:6px;border:1px solid var(--line);background:var(--field);cursor:pointer;display:block}
 .lay svg{width:100%;height:100%;display:block}
 .lay rect{fill:var(--muted);opacity:.55}
+.lay.wide{grid-column:1/-1;aspect-ratio:auto;display:flex;align-items:center;gap:12px;padding:8px 12px;text-align:left;color:var(--ink);font-weight:600;font-size:13px}
+.lay.wide svg{width:30px;height:30px;flex:none}
+.lay.wide small{display:block;font-weight:500;font-size:12px;color:var(--muted)}
 .lay:hover{border-color:var(--accent)}
 .lay[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft);background:var(--accent-soft)}
 .lay[aria-pressed="true"] rect{fill:var(--accent);opacity:.9}
@@ -144,7 +147,7 @@ aside{background:var(--panel);border-left:1px solid var(--line);overflow-y:auto;
 
 <div class="app">
   <header>
-    <div class="brand"><h1>Clipboard Collage</h1><span class="ratio">16:9</span></div>
+    <div class="brand"><h1>Clipboard Collage</h1><span class="ratio" id="ratioBadge">16:9</span></div>
     <div class="actions">
       <button class="btn" id="pasteBtn" title="Paste from clipboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>Paste</button>
       <button class="btn" id="uploadBtn" title="Upload images from your device"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/></svg>Upload</button>
@@ -167,11 +170,11 @@ aside{background:var(--panel);border-left:1px solid var(--line);overflow-y:auto;
       <div class="statusbar"><span class="now" id="status">Next image goes to slot 1</span><span class="dims" id="dims">1920 × 1080 px · 16:9</span></div>
       <div class="hints">
         <span><kbd><span data-mod>Ctrl</span>+V</kbd> paste into the highlighted slot</span>
-        <span>Click a slot to choose where the next image goes</span>
+        <span data-multi>Click a slot to choose where the next image goes</span>
         <span>Drag to pan · scroll or pinch to zoom · double-click to zoom in and out</span>
-        <span><kbd>Shift</kbd>+drag to swap slots</span>
+        <span data-multi><kbd>Shift</kbd>+drag to swap slots</span>
         <span><kbd><span data-mod>Ctrl</span>+Z</kbd> undo</span>
-        <span>Drag a gap to resize the split</span>
+        <span data-multi>Drag a gap to resize the split</span>
         <span><kbd>Del</kbd> clears the slot</span>
       </div>
     </section>
@@ -180,7 +183,7 @@ aside{background:var(--panel);border-left:1px solid var(--line);overflow-y:auto;
       <div class="note" id="sampleNote">These are sample images. Your first paste or upload clears them.</div>
 
       <div class="sec">
-        <div class="sec-head"><span class="label">Layout</span><button class="linkbtn" id="resetSplits">Reset split sizes</button></div>
+        <div class="sec-head"><span class="label">Layout</span><button class="linkbtn" id="resetSplits" data-multi>Reset split sizes</button></div>
         <div class="layouts" id="layouts"></div>
         <div class="lay-name" id="layName"></div>
       </div>
@@ -203,7 +206,7 @@ aside{background:var(--panel);border-left:1px solid var(--line);overflow-y:auto;
 
       <div class="sec">
         <span class="label">Spacing</span>
-        <div class="row"><label for="gap">Gap</label><input type="range" id="gap" min="0" max="60" step="1" value="12"><span class="val" id="gapV">12</span></div>
+        <div class="row"><label for="gap" id="gapLabel">Gap</label><input type="range" id="gap" min="0" max="60" step="1" value="12"><span class="val" id="gapV">12</span></div>
         <div class="row"><label for="radius">Corners</label><input type="range" id="radius" min="0" max="48" step="1" value="0"><span class="val" id="radiusV">0</span></div>
         <label class="check"><input type="checkbox" id="outer" checked> Border around the edge</label>
       </div>
@@ -251,7 +254,7 @@ aside{background:var(--panel);border-left:1px solid var(--line);overflow-y:auto;
 (() => {
 'use strict';
 const $ = s => document.querySelector(s);
-const BW = 1920, BH = 1080;
+let BW = 1920, BH = 1080, AR = 16 / 9;   // canvas size follows the layout: 16:9 or 1:1
 const isMac = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
 const MOD = isMac ? '⌘' : 'Ctrl';
 document.querySelectorAll('[data-mod]').forEach(el => el.textContent = MOD);
@@ -279,30 +282,43 @@ const SPEC = [
   ['c2','Side by side 50/50','1 1'],
   ['c2a','Side by side 60/40','3 2'],
   ['c2b','Side by side 40/60','2 3'],
+  ['sq','Square 1:1','1', 1],
 ];
 const parse = spec => spec.split('|').map(r => {
   let h = 1, c = r;
   if (r.includes(':')) { const p = r.split(':'); h = +p[0]; c = p[1]; }
   return { h, cols: c.trim().split(/\s+/).map(Number) };
 });
-const LAYOUTS = SPEC.map(([id, name, spec]) => ({ id, name, rows: parse(spec) }));
+const LAYOUTS = SPEC.map(([id, name, spec, ar]) => ({ id, name, rows: parse(spec), ar: ar || 16 / 9 }));
 const byId = id => LAYOUTS.find(l => l.id === id) || LAYOUTS[0];
 const cloneRows = rows => rows.map(r => ({ h: r.h, cols: r.cols.slice() }));
 const countOf = rows => rows.reduce((a, r) => a + r.cols.length, 0);
+function setDims() { AR = byId(S.layoutId).ar; BH = 1080; BW = Math.round(1080 * AR); }
+const isSq = () => AR === 1;
 
 /* ---------- state ---------- */
-const S = { layoutId: 'r2', rows: null, gap: 12, outer: true, radius: 0, bg: '#FFFFFF', fit: 'fill', res: '1920', fmt: 'png', selected: 0 };
+const S = { layoutId: 'r2', rows: null, gap: 12, outer: true, outerSq: false, radius: 0, bg: '#FFFFFF', fit: 'fill', res: '1920', resSq: '1080', fmt: 'png', selected: 0 };
 let saved = {};
 try { saved = JSON.parse(localStorage.getItem('clipcollage-v1') || '{}') || {}; } catch (e) { saved = {}; }
-for (const k of ['layoutId','gap','outer','radius','bg','fit','res','fmt']) if (saved[k] !== undefined) S[k] = saved[k];
+for (const k of ['layoutId','gap','outer','outerSq','radius','bg','fit','res','resSq','fmt']) if (saved[k] !== undefined) S[k] = saved[k];
 {
   const base = byId(S.layoutId); S.layoutId = base.id;
   const ok = Array.isArray(saved.rows) && saved.rows.length === base.rows.length &&
     saved.rows.every((r, i) => r && Array.isArray(r.cols) && r.cols.length === base.rows[i].cols.length && r.h > 0);
   S.rows = ok ? cloneRows(saved.rows) : cloneRows(base.rows);
 }
+setDims();
+const resKey = () => isSq() ? 'resSq' : 'res';
+const outW = () => +S[resKey()];
+const outH = w => Math.round(w / AR);
+const outerOn = () => isSq() ? S.outerSq : S.outer;
+const arLabel = () => isSq() ? '1:1' : '16:9';
+const RES_OPTS = {
+  wide: [[1280, '1280 × 720 (HD)'], [1920, '1920 × 1080 (Full HD)'], [2560, '2560 × 1440 (QHD)'], [3840, '3840 × 2160 (4K)']],
+  sq: [[1080, '1080 × 1080'], [1440, '1440 × 1440'], [2160, '2160 × 2160 (4K)'], [3000, '3000 × 3000']]
+};
 function save() {
-  try { localStorage.setItem('clipcollage-v1', JSON.stringify({ layoutId: S.layoutId, rows: S.rows, gap: S.gap, outer: S.outer, radius: S.radius, bg: S.bg, fit: S.fit, res: S.res, fmt: S.fmt })); } catch (e) {}
+  try { localStorage.setItem('clipcollage-v1', JSON.stringify({ layoutId: S.layoutId, rows: S.rows, gap: S.gap, outer: S.outer, outerSq: S.outerSq, radius: S.radius, bg: S.bg, fit: S.fit, res: S.res, resSq: S.resSq, fmt: S.fmt })); } catch (e) {}
 }
 
 let images = [];           // per slot index; kept when switching layouts
@@ -314,7 +330,7 @@ const hasSamples = () => images.some(im => im && im.sample);
 const undoStack = [], redoStack = [];
 let group = null, groupTimer = 0;
 function snap() {
-  return { images: images.map(im => im ? { ...im } : null), rows: cloneRows(S.rows), layoutId: S.layoutId, gap: S.gap, outer: S.outer, radius: S.radius, bg: S.bg, fit: S.fit, selected: S.selected };
+  return { images: images.map(im => im ? { ...im } : null), rows: cloneRows(S.rows), layoutId: S.layoutId, gap: S.gap, outer: S.outer, outerSq: S.outerSq, radius: S.radius, bg: S.bg, fit: S.fit, selected: S.selected };
 }
 function record(key, pre) {           // call just before a change; a key groups a continuous gesture into one step
   if (key && group === key) return;
@@ -324,7 +340,7 @@ function record(key, pre) {           // call just before a change; a key groups
 const endGroup = () => { group = null; };
 function restore(st) {
   images = st.images.map(im => im ? { ...im } : null);
-  S.rows = cloneRows(st.rows); S.layoutId = st.layoutId; S.gap = st.gap; S.outer = st.outer; S.radius = st.radius; S.bg = st.bg; S.fit = st.fit; S.selected = st.selected;
+  S.rows = cloneRows(st.rows); S.layoutId = st.layoutId; S.gap = st.gap; S.outer = st.outer; S.outerSq = st.outerSq; S.radius = st.radius; S.bg = st.bg; S.fit = st.fit; S.selected = st.selected;
   group = null; save(); ui(); schedule();
 }
 function undo() { if (!undoStack.length) return; redoStack.push(snap()); restore(undoStack.pop()); toast('Undone'); }
@@ -364,7 +380,7 @@ function makeSample(i) {
 function loadSamples() { images = []; for (let i = 0; i < slotCount(); i++) images[i] = makeSample(i); }
 
 /* ---------- geometry ---------- */
-function geometry(W, H, rows = S.rows, gapUnits = S.gap, outer = S.outer) {
+function geometry(W, H, rows = S.rows, gapUnits = S.gap, outer = outerOn()) {
   const k = W / BW, g = gapUnits * k, m = outer ? g : 0;
   const sumH = rows.reduce((a, r) => a + r.h, 0);
   const availH = H - 2 * m - g * (rows.length - 1);
@@ -454,7 +470,7 @@ function draw() {
     const cx = s.x + s.w / 2, cy = s.y + s.h / 2;
     ctx.fillStyle = ph[2]; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.font = `600 ${fs}px Manrope, system-ui, sans-serif`; ctx.fillText('Paste or upload', cx, cy - fs * .4);
-    ctx.font = `500 ${fs * .55}px "JetBrains Mono", ui-monospace, monospace`; ctx.fillText((coarse.matches ? '' : MOD + '+V · ') + 'slot ' + (s.i + 1), cx, cy + fs * .7);
+    ctx.font = `500 ${fs * .55}px "JetBrains Mono", ui-monospace, monospace`; ctx.fillText(slotCount() > 1 ? (coarse.matches ? '' : MOD + '+V · ') + 'slot ' + (s.i + 1) : (coarse.matches ? '' : MOD + '+V · ') + '1:1 square', cx, cy + fs * .7);
   }
   // swap target
   if (drag && drag.type === 'swap' && drag.to !== drag.from) {
@@ -465,7 +481,7 @@ function draw() {
   }
   // selection
   const sel = G.slots.find(s => s.i === S.selected);
-  if (sel) {
+  if (sel && slotCount() > 1) {
     ctx.save(); ctx.lineWidth = 6; ctx.strokeStyle = tok.accent;
     rr(ctx, sel.x + 3, sel.y + 3, sel.w - 6, sel.h - 6, Math.max(0, r - 3)); ctx.stroke(); ctx.restore();
     pill(ctx, sel.x + 14, sel.y + 14, isFree(sel.i) ? 'Next image' : 'Selected', tok.accent, '#fff');
@@ -501,9 +517,14 @@ const wrap = $('#wrap'), narrow = matchMedia('(max-width:860px)');
 function fitCanvas() {
   const r = wrap.getBoundingClientRect();
   let w = r.width;
-  if (!narrow.matches) w = Math.min(r.width, r.height * 16 / 9);
+  if (!narrow.matches) w = Math.min(r.width, r.height * AR);
   w = Math.max(160, Math.floor(w));
-  cv.style.width = w + 'px'; cv.style.height = Math.round(w * 9 / 16) + 'px';
+  cv.style.width = w + 'px'; cv.style.height = Math.round(w / AR) + 'px';
+}
+function applyAspect() {
+  setDims();
+  const b = $('#ratioBadge'); if (b) b.textContent = arLabel();
+  if (cv.width !== BW || cv.height !== BH) { cv.width = BW; cv.height = BH; fitCanvas(); schedule(); }
 }
 new ResizeObserver(fitCanvas).observe(wrap);
 narrow.addEventListener('change', fitCanvas);
@@ -670,11 +691,13 @@ function firstFree(from = 0) {
 }
 async function addBlobs(blobs) {
   if (!blobs.length) return;
+  let extra = 0;
+  if (slotCount() === 1 && blobs.length > 1) { extra = blobs.length - 1; blobs = [blobs[0]]; }
   const pre = snap();
   if (hasSamples()) images = images.map(im => (im && !im.sample) ? im : null);
   let placed = 0;
   for (const b of blobs) {
-    let t = (S.selected != null && S.selected < slotCount()) ? S.selected : firstFree();
+    let t = slotCount() === 1 ? 0 : ((S.selected != null && S.selected < slotCount()) ? S.selected : firstFree());
     if (t == null) { toast('Every slot has an image. Click a slot to replace it.'); break; }
     let d;
     try { d = await loadBlob(b); } catch (e) { toast('That image could not be read.'); continue; }
@@ -682,7 +705,7 @@ async function addBlobs(blobs) {
     placed++;
     S.selected = firstFree(t + 1);
   }
-  if (placed) { record(null, pre); toast(placed > 1 ? `Pasted ${placed} images` : 'Image pasted'); }
+  if (placed) { record(null, pre); toast(extra ? 'This layout holds one image, so only the first was used.' : (placed > 1 ? `Pasted ${placed} images` : 'Image pasted')); }
   ui(); schedule();
 }
 function dataUrlToBlob(u) {
@@ -751,8 +774,8 @@ cv.addEventListener('drop', e => {
 });
 
 /* ---------- export ---------- */
-function exportBlob(fmt = 'png', width = +S.res) {
-  const W = width, H = Math.round(W * 9 / 16);
+function exportBlob(fmt = 'png', width = outW()) {
+  const W = width, H = outH(W);
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   render(c.getContext('2d'), W, H, false);
   return new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('blob')), fmt === 'jpeg' ? 'image/jpeg' : 'image/png', 0.93));
@@ -813,10 +836,11 @@ function fileName(fmt) {
 let exURL = null, exBlob = null;
 async function refreshExport() {
   const fmt = $('#fmt').value, w = +$('#res').value;
+  $('#exSize').textContent = 'Rendering…';
   exBlob = await exportBlob(fmt, w);
   if (exURL) URL.revokeObjectURL(exURL);
   exURL = URL.createObjectURL(exBlob); $('#exImg').src = exURL;
-  $('#exSize').textContent = `${w} × ${Math.round(w * 9 / 16)} · ${(exBlob.size / 1048576).toFixed(2)} MB`;
+  $('#exSize').textContent = `${w} × ${outH(w)} · ${(exBlob.size / 1048576).toFixed(2)} MB`;
 }
 const canShare = () => { if (hasNative()) return true; try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File([new Blob(['x'])], 'a.png', { type: 'image/png' })] })); } catch (e) { return false; } };
 async function shareCollage() {
@@ -830,8 +854,13 @@ async function shareCollage() {
   try { await navigator.share({ files: [f], title: 'Collage' }); }
   catch (e) { if (!e || e.name !== 'AbortError') toast('Sharing is blocked here. Touch and hold the image to save or copy it.'); }
 }
+function fillRes() {
+  const list = isSq() ? RES_OPTS.sq : RES_OPTS.wide, sel = $('#res'), cur = String(S[resKey()]);
+  sel.innerHTML = list.map(([w, t]) => `<option value="${w}">${t}</option>`).join('');
+  sel.value = list.some(([w]) => String(w) === cur) ? cur : String(list[1][0]);
+}
 function openModal() {
-  $('#res').value = S.res; $('#fmt').value = S.fmt; $('#modal').hidden = false; refreshExport(); $('#closeModal').focus();
+  fillRes(); $('#fmt').value = S.fmt; $('#modal').hidden = false; refreshExport(); $('#closeModal').focus();
   $('#exShare').hidden = !canShare();
   $('#exTip').textContent = hasNative()
     ? 'Download saves the collage to your Photos, in the Clipboard Collage album. Share sends it to other apps.'
@@ -843,7 +872,7 @@ function closeModal() { $('#modal').hidden = true; cv.focus({ preventScroll: tru
 $('#exportBtn').addEventListener('click', openModal);
 $('#closeModal').addEventListener('click', closeModal);
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
-$('#res').addEventListener('change', () => { S.res = $('#res').value; save(); refreshExport(); });
+$('#res').addEventListener('change', () => { S[resKey()] = $('#res').value; save(); refreshExport(); });
 $('#fmt').addEventListener('change', () => { S.fmt = $('#fmt').value; save(); refreshExport(); });
 $('#exCopy').addEventListener('click', () => copyCollage(+$('#res').value));
 $('#exShare').addEventListener('click', shareCollage);
@@ -883,14 +912,17 @@ document.addEventListener('keydown', e => {
 
 /* ---------- side panel ---------- */
 const layWrap = $('#layouts');
-function thumb(rows) {
-  const G = geometry(64, 36, rows, 2 * BW / 64, true);
-  return `<svg viewBox="0 0 64 36" aria-hidden="true">${G.slots.map(s => `<rect x="${s.x.toFixed(2)}" y="${s.y.toFixed(2)}" width="${s.w.toFixed(2)}" height="${s.h.toFixed(2)}" rx="1"/>`).join('')}</svg>`;
+function thumb(L) {
+  const W = 36 * L.ar, x0 = (64 - W) / 2, G = geometry(W, 36, L.rows, 2 * BW / W, true);
+  return `<svg viewBox="0 0 64 36" aria-hidden="true">${G.slots.map(s => `<rect x="${(s.x + x0).toFixed(2)}" y="${s.y.toFixed(2)}" width="${s.w.toFixed(2)}" height="${s.h.toFixed(2)}" rx="1"/>`).join('')}</svg>`;
 }
 LAYOUTS.forEach(L => {
   const b = document.createElement('button'); b.className = 'lay'; b.dataset.id = L.id;
-  b.title = `${L.name} · ${countOf(L.rows)} images`; b.setAttribute('aria-label', b.title);
-  b.innerHTML = thumb(L.rows);
+  b.title = `${L.name} · ${countOf(L.rows)} image${countOf(L.rows) > 1 ? 's' : ''}`; b.setAttribute('aria-label', b.title);
+  if (L.ar === 1) {
+    b.classList.add('wide');
+    b.innerHTML = `<svg viewBox="0 0 36 36" aria-hidden="true"><rect x="3" y="3" width="30" height="30" rx="3"/></svg><span>${L.name}<small>One image, no split</small></span>`;
+  } else b.innerHTML = thumb(L);
   b.addEventListener('click', () => {
     if (S.layoutId === L.id) return;
     record();
@@ -919,7 +951,7 @@ function bindRange(id, key) {
   el.addEventListener('change', () => { save(); endGroup(); });
 }
 bindRange('gap', 'gap'); bindRange('radius', 'radius');
-$('#outer').addEventListener('change', e => { record(); S.outer = e.target.checked; save(); schedule(); });
+$('#outer').addEventListener('change', e => { record(); if (isSq()) S.outerSq = e.target.checked; else S.outer = e.target.checked; save(); ui(); schedule(); });
 $('#fitSeg').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   record(); S.fit = b.dataset.fit; images.forEach(im => { if (im) { im.zoom = 1; im.cx = im.cy = .5; } });
@@ -944,26 +976,33 @@ $('#clearAll').addEventListener('click', e => {
 });
 
 function ui() {
+  applyAspect();
   histUI();
   const n = slotCount(), L = byId(S.layoutId);
   if (S.selected != null && S.selected >= n) S.selected = firstFree();
+  if (n === 1) S.selected = 0;
   layWrap.querySelectorAll('.lay').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.id === S.layoutId)));
   $('#layName').innerHTML = `<b>${L.name}</b> · ${n} image${n > 1 ? 's' : ''}`;
   $('#gap').value = S.gap; $('#gapV').textContent = S.gap;
   $('#radius').value = S.radius; $('#radiusV').textContent = S.radius;
-  $('#outer').checked = S.outer;
+  $('#outer').checked = outerOn();
+  $('#gapLabel').textContent = n === 1 ? 'Border width' : 'Gap';
+  $('#gap').disabled = n === 1 && !outerOn();
+  $('#swapBtn').disabled = n < 2;
+  document.querySelectorAll('[data-multi]').forEach(el => { el.hidden = n < 2; });
   swWrap.querySelectorAll('.sw').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.c.toUpperCase() === S.bg.toUpperCase())));
   if (/^#[0-9a-f]{6}$/i.test(S.bg)) pick.value = S.bg.toLowerCase();
   $('#fitSeg').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.fit === S.fit)));
   $('#sampleNote').hidden = !hasSamples();
   const filled = [...Array(n).keys()].filter(i => images[i] && !images[i].sample).length;
   let st;
-  if (S.selected == null) st = filled >= n ? `All ${n} slots filled · click a slot to replace its image` : 'Click a slot to choose where the next image goes';
+  if (n === 1) st = isFree(0) ? 'Paste or upload your image' : 'Paste or upload again to replace it';
+  else if (S.selected == null) st = filled >= n ? `All ${n} slots filled · click a slot to replace its image` : 'Click a slot to choose where the next image goes';
   else st = isFree(S.selected) ? `Next image goes to slot ${S.selected + 1} of ${n}` : `Slot ${S.selected + 1} selected · pasting replaces its image`;
   $('#status').textContent = st;
-  $('#dims').textContent = `${filled}/${n} images · ${S.res} × ${Math.round(S.res * 9 / 16)} px · 16:9`;
+  $('#dims').textContent = `${filled}/${n} image${n > 1 ? 's' : ''} · ${outW()} × ${outH(outW())} px · ${arLabel()}`;
   const im = S.selected != null ? images[S.selected] : null;
-  $('#selTitle').textContent = S.selected == null ? 'No slot selected' : `Slot ${S.selected + 1}${im && im.sample ? ' (sample)' : ''}`;
+  $('#selTitle').textContent = n === 1 ? `Image${im && im.sample ? ' (sample)' : ''}` : (S.selected == null ? 'No slot selected' : `Slot ${S.selected + 1}${im && im.sample ? ' (sample)' : ''}`);
   $('#selEmpty').hidden = !!im || S.selected == null;
   $('#selCtrls').hidden = !im;
   $('#zoom').disabled = !im;
