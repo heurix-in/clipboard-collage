@@ -881,9 +881,22 @@ async function saveNative() {
   try { await callNative('saveToGallery', { data: await blobToB64(exBlob), name: fileName($('#fmt').value), mime: exBlob.type }); toast('Saved to Photos, in the Clipboard Collage album.'); }
   catch (e) { toast('Could not save (' + msgOf(e) + '). Try Share or save.'); }
 }
+/* Inside the Claude artifact viewer, files are saved through its downloads permission. */
+let dlCap = null;
+try { if (window.claude && window.claude.use) window.claude.use('downloads').then(c => { dlCap = c || null; }, () => {}); } catch (e) {}
+async function saveViaViewer() {
+  try { await dlCap.save({ filename: fileName($('#fmt').value), data: exBlob }); toast('Saved.'); }
+  catch (e) {
+    const c = e && e.code;
+    if (c === 'declined') return;
+    if (c === 'host_unavailable' || c === 'unavailable') toast('This view cannot save files. Use Share or save, or touch and hold the image.');
+    else toast('Could not save (' + (c || 'error') + '). Touch and hold the image to save it.');
+  }
+}
 $('#exDownload').addEventListener('click', () => {
   if (hasNative()) { saveNative(); return; }
-  if (!exURL) return;
+  if (!exURL || !exBlob) return;
+  if (dlCap) { saveViaViewer(); return; }
   const a = document.createElement('a'); a.href = exURL; a.download = fileName($('#fmt').value);
   document.body.appendChild(a); a.click(); a.remove();
   toast(coarse.matches ? 'If the download does not start, touch and hold the image to save it.' : 'Download started. If nothing appears, right-click the image and choose Save image as.');
